@@ -1,0 +1,74 @@
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" ToolsVersion="4.0">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>17e8f142-74f0-431c-8566-f0945ca31cec</ProjectGuid>
+    <ProjectHome>.</ProjectHome>
+    <StartupFile>demo_scenarios.py</StartupFile>
+    <SearchPath>src</SearchPath>
+    <WorkingDirectory>.</WorkingDirectory>
+    <OutputPath>.</OutputPath>
+    <Name>X509_validator_source_code</Name>
+    <RootNamespace>X509_validator_source_code</RootNamespace>
+    <TestFramework>Pytest</TestFramework>
+    <InterpreterId>MSBuild|env|$(MSBuildProjectFullPath)</InterpreterId>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <DebugSymbols>true</DebugSymbols>
+    <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <DebugSymbols>true</DebugSymbols>
+    <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="demo_scenarios.py" />
+    <Compile Include="main.py" />
+    <Compile Include="simulation\__init__.py" />
+    <Compile Include="simulation\pki_factory.py" />
+    <Compile Include="src\x509_validator\__init__.py" />
+    <Compile Include="src\x509_validator\checks.py" />
+    <Compile Include="src\x509_validator\cli.py" />
+    <Compile Include="src\x509_validator\models.py" />
+    <Compile Include="src\x509_validator\openssl_compat.py" />
+    <Compile Include="src\x509_validator\validator.py" />
+    <Compile Include="tests\conftest.py" />
+    <Compile Include="tests\test_chain.py" />
+    <Compile Include="tests\test_cli.py" />
+    <Compile Include="tests\test_config_and_loader.py" />
+    <Compile Include="tests\test_hostname.py" />
+    <Compile Include="tests\test_integration.py" />
+    <Compile Include="tests\test_time.py" />
+    <Compile Include="tests\test_usage.py" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="simulation\" />
+    <Folder Include="src\" />
+    <Folder Include="src\x509_validator\" />
+    <Folder Include="tests\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include=".gitignore" />
+    <Content Include="pyproject.toml" />
+    <Content Include="pytest.ini" />
+    <Content Include="README.md" />
+    <Content Include="requirements-dev.txt" />
+    <Content Include="requirements.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Interpreter Include="env\">
+      <Id>env</Id>
+      <Version>3.13</Version>
+      <Description>env (Python 3.13)</Description>
+      <InterpreterPath>Scripts\python.exe</InterpreterPath>
+      <WindowsInterpreterPath>Scripts\pythonw.exe</WindowsInterpreterPath>
+      <PathEnvironmentVariable>PYTHONPATH</PathEnvironmentVariable>
+      <Architecture>X64</Architecture>
+    </Interpreter>
+  </ItemGroup>
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+</Project>
