@@ -52,6 +52,7 @@
     <Content Include="pyproject.toml" />
     <Content Include="pytest.ini" />
     <Content Include="README.md" />
+    <Content Include="TOM_TAT_HAM_VA_BANG_CHECK_X509.md" />
     <Content Include="requirements-dev.txt" />
     <Content Include="requirements.txt" />
   </ItemGroup>

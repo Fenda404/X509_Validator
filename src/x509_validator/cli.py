@@ -1,17 +1,10 @@
-"""Giao diện dòng lệnh (CLI) cho bộ xác minh danh tính máy chủ X.509.
+﻿"""Giao diện dòng lệnh (CLI) cho bộ xác minh danh tính máy chủ X.509.
 
-Cung cấp lệnh CLI:
-    x509-validate \
-      --chain ./server_chain.pem \
-      --trust-store ./root_ca.pem \
-      --hostname api.demo.local \
-      --eval-time 2030-01-15T12:00:00Z \
-      --clock-skew 0
-
-Mã thoát (Exit codes):
-- 0: Xác minh hợp lệ (ACCEPT).
-- 1: Chứng thư bị từ chối ở ít nhất 1 trong 4 pha (REJECT).
-- 2: Lỗi đầu vào CLI hoặc cấu hình (file không tìm thấy, trust store rỗng/hỏng, múi giờ không hợp lệ).
+[TÓM TẮT CẤU TRÚC HÀM]
+- phan_tich_thoi_gian_iso_utc() : Chuyển chuỗi ISO-8601 có múi giờ sang datetime UTC.
+- _in_loi_cli_theo_json()       : Xuất lỗi CLI đúng JSON schema của ValidationResult.
+- chay_cli() [HÀM QUAN TRỌNG]   : Điểm vào chính CLI (--chain, --trust-store, --hostname,
+                                  --eval-time, --clock-skew), trả exit code 0 / 1 / 2.
 """
 
 from __future__ import annotations
@@ -27,23 +20,23 @@ from .models import ErrorCode, ValidatorConfig
 from .validator import X509ServerValidator
 
 
-def parse_iso_utc(value: str) -> datetime:
-    """Chuyển chuỗi thời gian ISO-8601 (có Z hoặc offset) sang đối tượng datetime UTC.
-    
-    Giải quyết vấn đề:
-    - Chuẩn hóa các biểu diễn thời gian khác nhau (ví dụ: "2030-01-15T12:00:00Z" hoặc "+07:00")
-      về chuẩn UTC duy nhất.
-    - Bắt buộc phải có thông tin múi giờ (Timezone-aware), từ chối thời gian "ngây thơ" (Naive datetime)
-      để tránh sai lệch do timezone cục bộ của máy người dùng.
+# [HÀM PHỤ TRỢ CLI]
+def phan_tich_thoi_gian_iso_utc(value: str) -> datetime:
+    """
+    [HÀM PHỤ TRỢ CLI] Chuyển chuỗi thời gian ISO-8601 (có 'Z' hoặc offset) sang datetime UTC.
+
+    - Bắt buộc chuỗi đầu vào phải kèm múi giờ để tránh sai lệch đánh giá thời hạn.
     """
     normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
     parsed = datetime.fromisoformat(normalized)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ValueError("--eval-time phải có Z hoặc offset múi giờ (ví dụ: 2030-01-15T12:00:00Z).")
+        raise ValueError(
+            "--eval-time phải có Z hoặc offset múi giờ (ví dụ: 2030-01-15T12:00:00Z)."
+        )
     return parsed.astimezone(timezone.utc)
 
 
-def _emit_cli_error(
+def _in_loi_cli_theo_json(
     code: str,
     message: str,
     *,
@@ -51,13 +44,7 @@ def _emit_cli_error(
     eval_time_utc: str | None = None,
     clock_skew_seconds: int | None = None,
 ) -> None:
-    """In lỗi cấu hình CLI ra stdout theo đúng JSON schema của ValidationResult.
-    
-    Giải quyết vấn đề:
-    - Đảm bảo tính nhất quán của giao diện API: Bất kể chương trình kết thúc ở khâu nào
-      (ngay cả khi lỗi đọc file trước khi vào Validator), client vẫn nhận được cấu trúc
-      JSON đồng nhất có decision, flags, primary_error, error_codes, latency_ms.
-    """
+    """In lỗi đầu vào/cấu hình CLI theo đúng JSON schema của ValidationResult."""
     payload = {
         "decision": "REJECT",
         "accept": False,
@@ -84,34 +71,45 @@ def _emit_cli_error(
     print(json.dumps(payload, indent=2, ensure_ascii=False))
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Hàm thực thi chính của CLI: Phân giải tham số, kiểm tra file và kích hoạt xác minh."""
+# [HÀM QUAN TRỌNG - ĐIỂM VÀO GIAO DIỆN DÒNG LỆNH CLI]
+def chay_cli(argv: list[str] | None = None) -> int:
+    """
+    [HÀM QUAN TRỌNG] Điểm vào chính của CLI xác minh X.509.
+
+    - Kiểm tra tham số đầu vào (--eval-time, --clock-skew, file trust-store, file chain).
+    - Khởi tạo ValidatorConfig và gọi X509ServerValidator.xac_minh_danh_tinh().
+    - In kết quả JSON và trả về mã thoát:
+        + 0: Hợp lệ (ACCEPT).
+        + 1: Từ chối ở ít nhất 1 trong 4 pha (REJECT).
+        + 2: Lỗi tham số / tập tin đầu vào CLI.
+    """
     parser = argparse.ArgumentParser(
         description="X.509 Server Identity Validator (Đề tài 31 - fail-closed)"
     )
-    # Tham số bắt buộc: file chuỗi chứng chỉ máy chủ
     parser.add_argument(
-        "--chain", required=True,
+        "--chain",
+        required=True,
         help="File chuỗi chứng chỉ PEM (leaf trước) hoặc 1 file chứng chỉ DER.",
     )
-    # Tham số bắt buộc: file trust store chứa Root CA tin cậy
     parser.add_argument(
-        "--trust-store", required=True,
+        "--trust-store",
+        required=True,
         help="File PEM chứa các chứng chỉ Root CA tin cậy.",
     )
-    # Tham số bắt buộc: tên miền hoặc địa chỉ IP cần xác minh
     parser.add_argument(
-        "--hostname", required=True,
+        "--hostname",
+        required=True,
         help="Tên miền DNS hoặc địa chỉ IP của máy chủ đích.",
     )
-    # Tham số tùy chọn: mốc thời gian đánh giá (ISO-8601)
     parser.add_argument(
-        "--eval-time", default=None,
+        "--eval-time",
+        default=None,
         help="Mốc thời gian đánh giá ISO-8601 (ví dụ: 2030-01-15T12:00:00Z). Mặc định là hiện tại.",
     )
-    # Tham số tùy chọn: dung sai đồng hồ cho phép (0..300 giây)
     parser.add_argument(
-        "--clock-skew", type=int, default=0,
+        "--clock-skew",
+        type=int,
+        default=0,
         help="Sai số đồng hồ cho phép tính bằng giây (0..300, mặc định: 0).",
     )
     args = parser.parse_args(argv)
@@ -120,12 +118,15 @@ def main(argv: list[str] | None = None) -> int:
     eval_time_iso: str | None = None
 
     try:
-        # 1. Kiểm tra tham số thời gian và dung sai đồng hồ trước
+        # Kiểm tra --eval-time và --clock-skew trước để giữ thông tin trong JSON nếu lỗi file
         if args.eval_time:
-            eval_time = parse_iso_utc(args.eval_time)
+            eval_time = phan_tich_thoi_gian_iso_utc(args.eval_time)
             eval_time_iso = eval_time.isoformat()
 
-        if isinstance(args.clock_skew, bool) or not 0 <= args.clock_skew <= ValidatorConfig.MAX_CLOCK_SKEW_SECONDS:
+        if (
+            isinstance(args.clock_skew, bool)
+            or not 0 <= args.clock_skew <= ValidatorConfig.MAX_CLOCK_SKEW_SECONDS
+        ):
             raise ValueError(
                 f"--clock-skew phải nằm trong khoảng 0..{ValidatorConfig.MAX_CLOCK_SKEW_SECONDS}."
             )
@@ -133,34 +134,31 @@ def main(argv: list[str] | None = None) -> int:
         trust_path = Path(args.trust_store)
         chain_path = Path(args.chain)
 
-        # 2. Kiểm tra sự tồn tại của file Trust Store
         if not trust_path.is_file():
-            _emit_cli_error(
+            _in_loi_cli_theo_json(
                 ErrorCode.ERR_TRUST_STORE_NOT_FOUND.value,
-                f"Trust store file not found: {trust_path}",
+                f"Không tìm thấy tập tin trust store: {trust_path}",
                 target_hostname=args.hostname,
                 eval_time_utc=eval_time_iso,
                 clock_skew_seconds=args.clock_skew,
             )
             return 2
 
-        # 3. Kiểm tra sự tồn tại của file chuỗi chứng chỉ
         if not chain_path.is_file():
-            _emit_cli_error(
+            _in_loi_cli_theo_json(
                 ErrorCode.ERR_CERT_FILE_NOT_FOUND.value,
-                f"Certificate chain file not found: {chain_path}",
+                f"Không tìm thấy tập tin chuỗi chứng chỉ: {chain_path}",
                 target_hostname=args.hostname,
                 eval_time_utc=eval_time_iso,
                 clock_skew_seconds=args.clock_skew,
             )
             return 2
 
-        # 4. Đọc và phân giải nội dung Trust Store
         trust_data = trust_path.read_bytes()
         if not trust_data.strip():
-            _emit_cli_error(
+            _in_loi_cli_theo_json(
                 ErrorCode.ERR_TRUST_STORE_EMPTY.value,
-                "Trust store file is empty.",
+                "Tập tin trust store bị rỗng.",
                 target_hostname=args.hostname,
                 eval_time_utc=eval_time_iso,
                 clock_skew_seconds=args.clock_skew,
@@ -170,9 +168,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             trust_certs = tuple(x509.load_pem_x509_certificates(trust_data))
         except ValueError as exc:
-            _emit_cli_error(
+            _in_loi_cli_theo_json(
                 ErrorCode.ERR_TRUST_STORE_INVALID.value,
-                f"Trust store is not a valid PEM bundle: {exc}",
+                f"Trust store không đúng định dạng PEM hợp lệ: {exc}",
                 target_hostname=args.hostname,
                 eval_time_utc=eval_time_iso,
                 clock_skew_seconds=args.clock_skew,
@@ -180,16 +178,15 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
         if not trust_certs:
-            _emit_cli_error(
+            _in_loi_cli_theo_json(
                 ErrorCode.ERR_TRUST_STORE_EMPTY.value,
-                "Trust store does not contain any PEM certificates.",
+                "Trust store không chứa bất kỳ chứng chỉ PEM nào.",
                 target_hostname=args.hostname,
                 eval_time_utc=eval_time_iso,
                 clock_skew_seconds=args.clock_skew,
             )
             return 2
 
-        # 5. Đọc chuỗi chứng chỉ máy chủ
         chain_bytes = chain_path.read_bytes()
         config = ValidatorConfig(
             trust_store=trust_certs,
@@ -198,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     except FileNotFoundError as exc:
-        _emit_cli_error(
+        _in_loi_cli_theo_json(
             ErrorCode.ERR_FILE_NOT_FOUND.value,
             str(exc),
             target_hostname=args.hostname,
@@ -207,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     except (OSError, ValueError, TypeError) as exc:
-        _emit_cli_error(
+        _in_loi_cli_theo_json(
             ErrorCode.ERR_INVALID_CONFIGURATION.value,
             str(exc),
             target_hostname=args.hostname,
@@ -216,7 +213,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    # 6. Kích hoạt bộ xác minh X509ServerValidator
-    result = X509ServerValidator(config).validate(chain_bytes, args.hostname)
-    print(result.to_json())
+    result = X509ServerValidator(config).xac_minh_danh_tinh(chain_bytes, args.hostname)
+    print(result.xuat_chuoi_json())
     return 0 if result.accept else 1
